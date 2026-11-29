@@ -21,6 +21,19 @@ struct huffman_node nodes[511] = {0};
 
 char buffer[260];
 
+ssize_t read_file(int fd) {
+    ssize_t input_size = 0;
+    ssize_t n_bytes;
+    while ((n_bytes = read(fd, read_buffer, READ_BUFFER_LENGTH)) > 0) {
+        input_size += n_bytes;
+        for (ssize_t i = 0; i < n_bytes; i++) {
+            counts[read_buffer[i]]++;
+        }
+    }
+    printf("%zd input chars\n", input_size);
+    return input_size;
+}
+
 size_t print_codes(struct huffman_node *node, size_t buffer_pos) {
     size_t output_size = 0;
     if (node->left) {
@@ -55,18 +68,13 @@ int main(int argc, char *argv[]) {
     }
 
     ssize_t input_size = 0;
-    {
-        int fd = argc == 2 ? open(argv[1], O_RDONLY) : STDIN_FILENO;
-        ssize_t n_bytes;
-        while ((n_bytes = read(fd, read_buffer, READ_BUFFER_LENGTH)) > 0) {
-            input_size += n_bytes;
-            for (ssize_t i = 0; i < n_bytes; i++) {
-                counts[read_buffer[i]]++;
-            }
-        }
-        if (argc == 2) close(fd);
+    if (argc == 2) {
+        int fd = open(argv[1], O_RDONLY);
+        input_size = read_file(fd);
+        close(fd);
+    } else {
+        input_size = read_file(STDIN_FILENO);
     }
-    printf("%zd input chars\n", input_size);
     if (!input_size) return 0;
 
     size_t n_leaves = 0;
