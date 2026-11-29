@@ -1,7 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
 
+
+#define READ_BUFFER_LENGTH 1024*1024
+unsigned char read_buffer[READ_BUFFER_LENGTH];
 
 size_t counts[256] = {0};
 
@@ -43,28 +48,25 @@ int cmp(const void *a, const void *b) {
 
 
 int main(int argc, char *argv[]) {
+
     if (argc > 2) {
         fprintf(stderr, "Usage: %s <input_text>\n", argv[0]);
         return 1;
     }
 
-    size_t input_size = 0;
-    if (argc == 2) {
-        char *txt = argv[1];
-        input_size = strlen(txt);
-        for (size_t i = 0; i < input_size; i++) {
-            counts[(unsigned char) txt[i]]++;
-        }
-    } else {
-        while (fgets(buffer, 260, stdin)) {
-            size_t l = strlen(buffer);
-            input_size += l;
-            for (size_t i = 0; i < l; i++) {
-                counts[(unsigned char) buffer[i]]++;
+    ssize_t input_size = 0;
+    {
+        int fd = argc == 2 ? open(argv[1], O_RDONLY) : STDIN_FILENO;
+        ssize_t n_bytes;
+        while ((n_bytes = read(fd, read_buffer, READ_BUFFER_LENGTH)) > 0) {
+            input_size += n_bytes;
+            for (ssize_t i = 0; i < n_bytes; i++) {
+                counts[read_buffer[i]]++;
             }
         }
+        if (argc == 2) close(fd);
     }
-    printf("%zu input chars\n", input_size);
+    printf("%zd input chars\n", input_size);
     if (!input_size) return 0;
 
     size_t n_leaves = 0;
@@ -103,7 +105,7 @@ int main(int argc, char *argv[]) {
     buffer[0] = 0;
     size_t reduced_size = print_codes(root, 0);
     size_t reduced_size_bytes = reduced_size >> 3;
-    double gain = 100.0 * (double)(input_size - reduced_size_bytes) / (double)input_size;
-    printf("%zu input bytes, %zu output bits, %zu output bytes, %.2g%% reduction\n", input_size, reduced_size, reduced_size_bytes, gain);
+    double gain = 100.0 * (double)((size_t) input_size - reduced_size_bytes) / (double)input_size;
+    printf("%zd input bytes, %zu output bits, %zu output bytes, %.2g%% reduction\n", input_size, reduced_size, reduced_size_bytes, gain);
     return 0;
 }
