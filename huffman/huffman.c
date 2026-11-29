@@ -56,6 +56,8 @@ int cmp(const void *a, const void *b) {
     const struct huffman_node *bb = (const struct huffman_node *)b;
     if (aa->total_count < bb->total_count) return -1;
     if (aa->total_count > bb->total_count) return  1;
+    if (aa->character < bb->character) return -1;
+    if (aa->character > bb->character) return 1;
     return 0;
 }
 
