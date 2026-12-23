@@ -1,4 +1,3 @@
-CC = gcc
 CFLAGS = -Wall -Wextra -Wconversion -std=c11
 SRC = $(wildcard *.c)
 OBJ = $(SRC:.c=.o)
