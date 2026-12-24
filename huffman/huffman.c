@@ -1,12 +1,14 @@
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 
+#include "../lib/io.h"
 
 #define READ_BUFFER_LENGTH 1024*1024
-unsigned char read_buffer[READ_BUFFER_LENGTH];
+// unsigned char read_buffer[READ_BUFFER_LENGTH];
 
 size_t counts[256] = {0};
 
@@ -132,17 +134,11 @@ struct huffman_node * recursive_merge(struct huffman_double_queue *double_queue)
     return get(&(double_queue->internal), 0);
 }
 
-ssize_t read_file(int fd) {
-    ssize_t input_size = 0;
-    ssize_t n_bytes;
-    while ((n_bytes = read(fd, read_buffer, READ_BUFFER_LENGTH)) > 0) {
-        input_size += n_bytes;
+bool count_byte_occurrences(ssize_t n_bytes, const unsigned char *read_buffer) {
         for (ssize_t i = 0; i < n_bytes; i++) {
             counts[read_buffer[i]]++;
         }
-    }
-    printf("%zd input chars\n", input_size);
-    return input_size;
+    return true;
 }
 
 size_t print_codes(struct huffman_node *node, size_t buffer_pos) {
@@ -183,10 +179,14 @@ int main(int argc, char *argv[]) {
     ssize_t input_size = 0;
     if (argc == 2) {
         int fd = open(argv[1], O_RDONLY);
-        input_size = read_file(fd);
+        input_size = read_file(fd, READ_BUFFER_LENGTH, count_byte_occurrences);
         close(fd);
     } else {
-        input_size = read_file(STDIN_FILENO);
+        input_size = read_file(STDIN_FILENO, READ_BUFFER_LENGTH, count_byte_occurrences);
+    }
+    if (input_size < 0) {
+        perror(NULL);
+        return 1;
     }
     if (!input_size) return 0;
 

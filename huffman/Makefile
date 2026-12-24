@@ -1,5 +1,5 @@
 CFLAGS = -Wall -Wextra -Wconversion -std=c11
-SRC = $(wildcard *.c)
+SRC = huffman.c ../lib/io.c
 OBJ = $(SRC:.c=.o)
 ASM = $(SRC:.c=.s)
 TARGET = huffman
