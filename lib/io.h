@@ -1,10 +1,14 @@
 #ifndef LIB_IO_H
 #define LIB_IO_H
 
-#include <stdbool.h>
-#include <unistd.h>
+#include <stdbool.h>    // bool
+#include <stddef.h>     // size_t
+#include <stdio.h>      // FILE
 
-// This function will read the file one chunk at the time, calling the callback on each of them.
+#include <sys/types.h>  // ssize_t
+
+// Read a file in chunks and call the provided callback for each chunk.
+//
 // The function returns the total number of bytes read upon success, or -1 on failure. It never
 // returns a partial byte count, and errno is set appropriately on failure.
 //
@@ -30,7 +34,10 @@
 ssize_t read_file(
     int fd,
     size_t chunk_size,
-    bool (*read_file_callback)(ssize_t n_bytes, const unsigned char *read_buffer)
+    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer)
 );
+
+// Safely print an unsigned char, without triggering weird behavior for non-printable characters
+void print_byte(FILE *stream, unsigned char c);
 
 #endif

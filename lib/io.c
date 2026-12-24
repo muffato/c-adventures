@@ -1,14 +1,17 @@
-#include <errno.h>
-#include <limits.h>
-#include <stdlib.h>
-
 #include "io.h"
 
+#include <errno.h>      // errno and all E*
+#include <limits.h>     // SSIZE_MAX
+#include <stdbool.h>    // bool
+#include <stdio.h>      // FILE and all print functions
+#include <stdlib.h>     // malloc and free
+#include <unistd.h>     // read
 
+// Read a file in chunks and call the provided callback for each chunk.
 ssize_t read_file(
     int fd,
     size_t chunk_size,
-    bool (*read_file_callback)(ssize_t n_bytes, const unsigned char *read_buffer)
+    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer)
 ) {
     if (!read_file_callback) {
         errno = EINVAL;
@@ -22,7 +25,7 @@ ssize_t read_file(
         errno = EINVAL;
         return -1;
     }
-    unsigned char *read_buffer = malloc(chunk_size);
+    void *read_buffer = malloc(chunk_size);
     int errno_bak;  // For use in the free_buffer_and_return_error block
     if (!read_buffer) {
         errno = ENOMEM;
@@ -59,4 +62,28 @@ free_buffer_and_return_error:
     free(read_buffer);
     errno = errno_bak;
     return -1;
+}
+
+
+// Safely print an unsigned char, without triggering weird behavior for non-printable characters
+void print_byte(FILE *stream, unsigned char c)
+{
+    static const char *const names[32] = {
+        "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL",
+        "BS",  "HT",  "LF",  "VT",  "FF",  "CR",  "SO",  "SI",
+        "DLE", "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB",
+        "CAN", "EM",  "SUB", "ESC", "FS",  "GS",  "RS",  "US"
+    };
+
+    if (c < 32) {
+        fprintf(stream, "<%s>", names[c]);
+    } else if (c == 127) {
+        fputs("<DEL>", stream);
+    } else if (c < 127) {
+        fputc('\'', stream);
+        fputc(c, stream);
+        fputc('\'', stream);
+    } else {
+        fprintf(stream, "<0x%02X>", c);
+    }
 }
