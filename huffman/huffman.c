@@ -134,6 +134,22 @@ static size_t get_internal_count(const struct huffman_double_queue *queue, unsig
     return get_count(&(queue->internal), i);
 }
 
+// Pop the node with the smallest `total_count` from the double queue.
+// Assumes one of the queues is non-empty !
+static struct huffman_node * pop_smallest(struct huffman_double_queue *queue) {
+    if (!queue->internal.n) {
+        return pop(&(queue->leaves));
+    }
+    if (!queue->leaves.n) {
+        return pop(&(queue->internal));
+    }
+    if (get_leaf_count(queue, 0) <= get_internal_count(queue, 0)) {
+        return pop(&(queue->leaves));
+    } else {
+        return pop(&(queue->internal));
+    }
+}
+
 // We only ever add *internal* nodes.
 static void add_internal_node(struct huffman_double_queue *double_queue, struct huffman_node *leaf1, struct huffman_node *leaf2) {
     struct huffman_node *parent = add_to_queue(&(double_queue->internal));
@@ -154,17 +170,6 @@ static void merge_internal_nodes(struct huffman_double_queue *double_queue) {
     struct huffman_node *child1 = pop(&(double_queue->internal));
     struct huffman_node *child2 = pop(&(double_queue->internal));
     add_internal_node(double_queue, child1, child2);
-}
-
-// or by merging a leaf and an internal node
-static void merge_leaf_internal_node(struct huffman_double_queue *double_queue) {
-    struct huffman_node *child1 = pop(&(double_queue->leaves));
-    struct huffman_node *child2 = pop(&(double_queue->internal));
-    if (child1->total_count <= child2->total_count) {
-        add_internal_node(double_queue, child1, child2);
-    } else {
-        add_internal_node(double_queue, child2, child1);
-    }
 }
 
 // Move on to the next iteration, optionally logging the state of the queues
@@ -193,57 +198,31 @@ static struct huffman_node * recursive_merge(struct huffman_double_queue *double
         fprintf(out, "Starting recursive merge\n");
     }
 
+    // We could do the whole thing with pop_smallest+add_internal_node.
+    // I use explicit merge_leaves and merge_internal_nodes calls to convey the first and last
+    // merges can only happen in resp. the leaves and internal queues.
+
     // The first merge is always two leaves, since there are no internal nodes to consider
     unsigned short iter = 1;
     merge_leaves(double_queue);
     next_iteration(&iter, double_queue, out);
+    // Right here we don't know how many leaves are left but we know there is exactly one internal
+    // node
 
     // Then we keep on merging until all leaves have been merged into internal nodes
+    // Entering this loop means there is at least one leaf, so at least two nodes in total
     while (double_queue->leaves.n) {
-
-        if (double_queue->leaves.n == 1) {
-            if (double_queue->internal.n == 1) {
-                // Only 1 node in each queue. Merge them
-                merge_leaf_internal_node(double_queue);
-
-            } else {
-                // One leaf but at least two internal nodes
-                // The first internal node must be selected, the question is about the next
-                // internal node versus the (only) leaf
-                if (get_leaf_count(double_queue, 0) <= get_internal_count(double_queue, 1)) {
-                    merge_leaf_internal_node(double_queue);
-                } else {
-                    merge_internal_nodes(double_queue);
-                }
-            }
-
-        } else if (double_queue->internal.n == 1) {
-            // There's been a single merge so far, only one internal node exists
-            // The only options are internal+leaf or leaf+leaf
-            if (get_leaf_count(double_queue, 1) <= get_internal_count(double_queue, 0)) {
-                merge_leaves(double_queue);
-            } else {
-                merge_leaf_internal_node(double_queue);
-            }
-
-        } else {
-            // There's at least two leaves and at least two internal nodes
-            // Need to compare all
-            if (get_leaf_count(double_queue, 0) <= get_internal_count(double_queue, 0)) {
-                if (get_leaf_count(double_queue, 1) <= get_internal_count(double_queue, 0)) {
-                    merge_leaves(double_queue);
-                } else {
-                    merge_leaf_internal_node(double_queue);
-                }
-            } else {
-                if (get_leaf_count(double_queue, 0) <= get_internal_count(double_queue, 1)) {
-                    merge_leaf_internal_node(double_queue);
-                } else {
-                    merge_internal_nodes(double_queue);
-                }
-            }
-        }
-
+        // There are at least two nodes available, so we can find and pop them
+        struct huffman_node * leaf1 = pop_smallest(double_queue);
+        struct huffman_node * leaf2 = pop_smallest(double_queue);
+        // And add one internal node
+        add_internal_node(double_queue, leaf1, leaf2);
+        // At this point the total number of nodes has decreased by one:
+        //  - either there are two fewer leaves and one additional internal node
+        //  - or just one fewer leaf
+        //  - or just one fewer internal node (only if there were two or more internal nodes in
+        //    the first place).
+        // Therefore the number of leaves can go down to 0 but the number of internal nodes can't
         next_iteration(&iter, double_queue, out);
     }
 
