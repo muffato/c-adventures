@@ -275,7 +275,9 @@ static size_t print_codes(struct huffman_node *node, size_t buffer_pos) {
         buffer[buffer_pos+1] = 0;
         output_size += print_codes(node->right, buffer_pos+1);
     } else {
-        printf("code for %d '%c': %s (%zu)\n", node->character, node->character, buffer, node->total_count);
+        fputs("code for ", stdout);
+        print_byte(stdout, node->character);
+        printf(": %s (%zu)\n", buffer, node->total_count);
         output_size = buffer_pos * node->total_count;
     }
     return output_size;
@@ -304,7 +306,9 @@ int huffman_encode(int fd) {
     struct huffman_double_queue double_queue = {0};
     for(unsigned short i = 0; i < 256; i++) {
         if (counts[i] == 0) continue;
-        printf("char %d '%c': %zu\n", i, i, counts[i]);
+        fputs("char ", stdout);
+        print_byte(stdout, (unsigned char) i);
+        printf(": %zu\n", counts[i]);
         struct huffman_node *node = add_to_queue(&(double_queue.leaves));
         node->character = (unsigned char) i;
         node->total_count = counts[i];
