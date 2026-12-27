@@ -1,4 +1,4 @@
-CFLAGS = -Wall -Wextra -Wconversion -Wpedantic -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wformat=2 -std=c11
+CFLAGS = -Wall -Wextra -Wconversion -Wpedantic -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wformat=2 -std=c99
 SRC = huffman.c ../lib/int.c ../lib/io.c
 OBJ = $(SRC:.c=.o)
 ASM = $(SRC:.c=.s)
