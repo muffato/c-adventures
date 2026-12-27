@@ -1,5 +1,5 @@
 CFLAGS = -Wall -Wextra -Wconversion -Wpedantic -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wformat=2 -std=c11
-SRC = huffman.c ../lib/io.c
+SRC = huffman.c ../lib/int.c ../lib/io.c
 OBJ = $(SRC:.c=.o)
 ASM = $(SRC:.c=.s)
 TARGET = huffman
