@@ -1,6 +1,7 @@
 #include "int.h"
 
 #include <inttypes.h>
+#include <stdint.h>
 
 
 /////////////////////////////////////////////////
@@ -26,21 +27,21 @@ unsigned char increment_uint256_t(struct uint256_t *code) {
 }
 
 unsigned char lshift_uint256_t(struct uint256_t *code) {
-    unsigned long long carry = 1ULL << 63;
+    uint64_t mask = UINT64_C(1) << 63;
     unsigned char carry_out = 0;
-    if (code->code4 & carry) {
+    if (code->code4 & mask) {
         carry_out = 1;
     }
     code->code4 <<= 1;
-    if (code->code3 & carry) {
+    if (code->code3 & mask) {
         code->code4 |= 1;
     }
     code->code3 <<= 1;
-    if (code->code2 & carry) {
+    if (code->code2 & mask) {
         code->code3 |= 1;
     }
     code->code2 <<= 1;
-    if (code->code1 & carry) {
+    if (code->code1 & mask) {
         code->code2 |= 1;
     }
     code->code1 <<= 1;
