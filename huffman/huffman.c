@@ -262,7 +262,7 @@ static bool count_byte_occurrences(ssize_t n_bytes, const void *read_buffer, voi
 
 struct huffman_codeword {
     unsigned char character;
-    unsigned short length;
+    unsigned char length;
     struct uint256_t code;
 };
 
@@ -284,7 +284,7 @@ static int cmp_codewords_character(const void *a, const void *b) {
     return 0;
 }
 
-static void set_codewords_length_rec(struct huffman_codeword (*code_map)[256], const struct huffman_node *node, unsigned short length) {
+static void set_codewords_length_rec(struct huffman_codeword (*code_map)[256], const struct huffman_node *node, unsigned char length) {
     if (node->left) {
         set_codewords_length_rec(code_map, node->left, length+1);
         set_codewords_length_rec(code_map, node->right, length+1);
@@ -300,7 +300,7 @@ static void set_canonical_codewords(struct huffman_codeword (*code_map)[256], co
     set_codewords_length_rec(code_map, root, 0);
     qsort(code_map, 256, sizeof(struct huffman_codeword), cmp_codewords);
     struct uint256_t code = {0};
-    unsigned short length = 0;
+    unsigned char length = 0;
     unsigned short i = 0;
     for(; i < 256; i++) {
         if ((*code_map)[i].length) {
@@ -317,7 +317,7 @@ static void set_canonical_codewords(struct huffman_codeword (*code_map)[256], co
     qsort(code_map, 256, sizeof(struct huffman_codeword), cmp_codewords_character);
 }
 
-static size_t map_codes_rec(struct huffman_codeword (*code_map)[256], const struct huffman_node *node, char (*buffer)[260], unsigned short buffer_pos, struct uint256_t *code, FILE* out) {
+static size_t map_codes_rec(struct huffman_codeword (*code_map)[256], const struct huffman_node *node, char (*buffer)[256], unsigned char buffer_pos, struct uint256_t *code, FILE* out) {
     size_t output_size = 0;
     fputs("code for ", out);
     if (node->left) {
@@ -348,7 +348,7 @@ static size_t map_codes_rec(struct huffman_codeword (*code_map)[256], const stru
 }
 
 static size_t set_codewords(struct huffman_codeword (*code_map)[256], const struct huffman_node *root) {
-    char buffer[260];
+    char buffer[256];
     for(unsigned short i = 0; i < 256; i++) {
         (*code_map)[i].character = (unsigned char) i;
         (*code_map)[i].length = 0;
