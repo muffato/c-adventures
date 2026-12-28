@@ -426,7 +426,7 @@ int huffman_encode(int fd) {
         fprintf(stderr, " bit %d\n", __builtin_clzll(canonical_code_map[i].code.code1));
     }
 
-    size_t reduced_size_bytes = reduced_size >> 3;
+    size_t reduced_size_bytes = (reduced_size + 7) >> 3;
     double gain = 100.0 * (double)((size_t) input_size - reduced_size_bytes) / (double)input_size;
     fprintf(stderr, "%zd input bytes, %zu output bits, %zu output bytes, %.2g%% reduction\n", input_size, reduced_size, reduced_size_bytes, gain);
 
@@ -514,12 +514,13 @@ static void print_encoded_stream(FILE* out, struct huffman_codeword (*code_map)[
         }
     }
     if (buffer_pos > 0) {
-        // TODO: print the minimum number of bytes needed to represent the remaining bits in the buffer
-        fprintf(stderr, "Final buffer (%d) ", buffer_pos);
+        // buffer_pos is less than 256
+        unsigned char n = (unsigned char) ((buffer_pos + 7) >> 3);
+        fprintf(stderr, "Final buffer (%d=%d) ", buffer_pos, n);
         fprintf_hex_uint256_t(stderr, &buffer);
         fprintf(stderr, "\n");
-        fwrite_uint256_t(out, &buffer);
-        total_bytes += 32;
+        fwrite_uint256_t_n(out, &buffer, n);
+        total_bytes += n;
     }
     fprintf(stderr, "Total bits written: %zu\n", total_bits);
     fprintf(stderr, "Total bytes written: %zu\n", total_bytes);

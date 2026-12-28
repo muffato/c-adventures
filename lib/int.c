@@ -163,6 +163,23 @@ size_t fwrite_uint256_t(FILE* out, struct uint256_t *code) {
     return fwrite_uint64_t(out, code->code1);
 }
 
+size_t fwrite_uint256_t_n(FILE* out, struct uint256_t *code, unsigned char n) {
+    if (n > 32) {
+        return 0;
+    }
+    uint32_t parts[8] = {
+        htonl((uint32_t) (code->code4 >> 32)),
+        htonl((uint32_t) code->code4),
+        htonl((uint32_t) (code->code3 >> 32)),
+        htonl((uint32_t) code->code3),
+        htonl((uint32_t) (code->code2 >> 32)),
+        htonl((uint32_t) code->code2),
+        htonl((uint32_t) (code->code1 >> 32)),
+        htonl((uint32_t) code->code1),
+    };
+    return fwrite(parts, 1, n, out);
+}
+
 size_t fread_uint256_t(FILE* in, struct uint256_t *code) {
     size_t n = fread_uint64_t(in, &code->code4);
     if (!n) {

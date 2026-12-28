@@ -32,7 +32,10 @@ void or_uint256_t(struct uint256_t *dst, struct uint256_t *src);
 int fprintf_hex_uint256_t(FILE* out, struct uint256_t *code);
 
 // Serialisation and deserialisation of a uint256_t
+// All of it
 size_t fwrite_uint256_t(FILE* out, struct uint256_t *code);
+// First n bytes
+size_t fwrite_uint256_t_n(FILE* out, struct uint256_t *code, unsigned char n);
 size_t fread_uint256_t(FILE* in, struct uint256_t *code);
 
 #endif
