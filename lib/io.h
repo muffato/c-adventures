@@ -14,6 +14,9 @@
 //
 // The callback must return false to abort reading (and set errno to a meaningful value), and
 // true to continue.
+// context is passed unchanged to every callback, including the final call. It may be NULL.
+// The caller owns the context and must keep it valid until read_file returns. For local state,
+// pass its address as context and cast the callback's context argument to the appropriate type.
 // The read buffer must not be written to by the callback, and must not be freed.
 // Callbacks must not expect the read buffer to remain identical across calls, or valid after the
 // callback returns.
@@ -34,7 +37,8 @@
 ssize_t read_file(
     int fd,
     size_t chunk_size,
-    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer)
+    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer, void *context),
+    void *context
 );
 
 // Safely print an unsigned char, without triggering weird behavior for non-printable characters

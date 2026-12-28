@@ -11,7 +11,8 @@
 ssize_t read_file(
     int fd,
     size_t chunk_size,
-    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer)
+    bool (*read_file_callback)(ssize_t n_bytes, const void *read_buffer, void *context),
+    void *context
 ) {
     if (!read_file_callback) {
         errno = EINVAL;
@@ -40,7 +41,7 @@ ssize_t read_file(
             errno = EOVERFLOW;
             goto free_buffer_and_return_error;
         }
-        bool status = read_file_callback(n_bytes, read_buffer);
+        bool status = read_file_callback(n_bytes, read_buffer, context);
         if (!status) {
             goto free_buffer_and_return_error;
         }
@@ -49,7 +50,7 @@ ssize_t read_file(
     if (n_bytes < 0) {
         goto free_buffer_and_return_error;
     }
-    bool status = read_file_callback(0, NULL);
+    bool status = read_file_callback(0, NULL, context);
     if (!status) {
         goto free_buffer_and_return_error;
     }

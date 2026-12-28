@@ -15,7 +15,6 @@
 #define READ_BUFFER_LENGTH 1024*1024
 // unsigned char read_buffer[READ_BUFFER_LENGTH];
 
-size_t counts[256] = {0};
 
 
 /////////////////////////////////////////////////
@@ -242,15 +241,9 @@ static struct huffman_node * recursive_merge(struct huffman_double_queue *double
 // Byte occurrence counts
 /////////////////////////////////////////////////
 
-// Reset the byte occurrence counts
-static void reset_byte_occurrences(void) {
-    for (unsigned short i = 0; i < 256; i++) {
-        counts[i] = 0;
-    }
-}
-
 // Increase the byte occurrence count for each byte in the read buffer
-static bool count_byte_occurrences(ssize_t n_bytes, const void *read_buffer) {
+static bool count_byte_occurrences(ssize_t n_bytes, const void *read_buffer, void *context) {
+    size_t *counts = context;
     const unsigned char *bytes = read_buffer;
     for (ssize_t i = 0; i < n_bytes; i++) {
         if (counts[bytes[i]] == SIZE_MAX) {
@@ -378,8 +371,8 @@ static int cmp(const void *a, const void *b) {
 
 int huffman_encode(int fd) {
 
-    reset_byte_occurrences();
-    ssize_t input_size = read_file(fd, READ_BUFFER_LENGTH, count_byte_occurrences);
+    size_t counts[256] = {0};
+    ssize_t input_size = read_file(fd, READ_BUFFER_LENGTH, count_byte_occurrences, counts);
     if (input_size < 0) {
         perror(NULL);
         return 1;
