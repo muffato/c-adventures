@@ -3,6 +3,7 @@
 
 #include <stdbool.h>    // bool
 #include <stddef.h>     // size_t
+#include <stdint.h>     // uint64_t
 #include <stdio.h>      // FILE
 
 #include <sys/types.h>  // ssize_t
@@ -43,5 +44,10 @@ ssize_t read_file(
 
 // Safely print an unsigned char, without triggering weird behavior for non-printable characters
 void print_byte(FILE *stream, unsigned char c);
+
+// Serialisation and deserialisation of an uint64_t
+// Ensure bit order on disk is big-endian
+size_t fwrite_uint64_t(FILE* out, uint64_t val);
+size_t fread_uint64_t(FILE* in, uint64_t *val);
 
 #endif

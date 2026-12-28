@@ -1,5 +1,6 @@
 #include "io.h"
 
+#include <arpa/inet.h>  // htonl and ntohl
 #include <errno.h>      // errno and all E*
 #include <limits.h>     // SSIZE_MAX
 #include <stdbool.h>    // bool
@@ -87,4 +88,21 @@ void print_byte(FILE *stream, unsigned char c)
     } else {
         fprintf(stream, "<0x%02X>", c);
     }
+}
+
+size_t fwrite_uint64_t(FILE* out, uint64_t val) {
+    uint32_t parts[2] = {
+        htonl((uint32_t) (val >> 32)),
+        htonl((uint32_t) val),
+    };
+    return fwrite(parts, sizeof(parts), 1, out);
+}
+
+size_t fread_uint64_t(FILE* in, uint64_t *val) {
+    uint32_t parts[2];
+    size_t n = fread(parts, sizeof(parts), 1, in);
+    if (n) {
+        *val = (((uint64_t) ntohl(parts[0])) << 32) | ntohl(parts[1]);
+    }
+    return n;
 }

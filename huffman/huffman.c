@@ -293,11 +293,7 @@ static void set_codewords_length_rec(struct huffman_codeword (*code_map)[256], c
     }
 }
 
-static void set_canonical_codewords(struct huffman_codeword (*code_map)[256], const struct huffman_node *root) {
-    for(unsigned short i = 0; i < 256; i++) {
-        (*code_map)[i].character = (unsigned char) i;
-    }
-    set_codewords_length_rec(code_map, root, 0);
+static void set_canonical_codewords(struct huffman_codeword (*code_map)[256]) {
     qsort(code_map, 256, sizeof(struct huffman_codeword), cmp_codewords);
     struct uint256_t code = {0};
     unsigned char length = 0;
@@ -356,7 +352,7 @@ static size_t set_codewords(struct huffman_codeword (*code_map)[256], const stru
     }
     buffer[0] = 0;
     struct uint256_t code = {0};
-    return map_codes_rec(code_map, root, &buffer, 0, &code, stdout);
+    return map_codes_rec(code_map, root, &buffer, 0, &code, stderr);
 }
 
 static int cmp(const void *a, const void *b) {
@@ -368,6 +364,8 @@ static int cmp(const void *a, const void *b) {
     if (aa->character > bb->character) return 1;
     return 0;
 }
+
+static void encode_huffman_v1(FILE* out, struct huffman_codeword (*code_map)[256], size_t input_size, FILE* fd_in);
 
 int huffman_encode(int fd) {
 
@@ -382,25 +380,29 @@ int huffman_encode(int fd) {
     struct huffman_double_queue double_queue = {0};
     for(unsigned short i = 0; i < 256; i++) {
         if (counts[i] == 0) continue;
-        fputs("char ", stdout);
-        print_byte(stdout, (unsigned char) i);
-        printf(": %zu\n", counts[i]);
+        fputs("char ", stderr);
+        print_byte(stderr, (unsigned char) i);
+        fprintf(stderr, ": %zu\n", counts[i]);
         struct huffman_node *node = add_to_queue(&(double_queue.leaves));
         node->character = (unsigned char) i;
         node->total_count = counts[i];
     }
 
-    printf("Before sorting\n");
-    print_queue(stdout, &(double_queue.leaves));
+    fprintf(stderr, "Before sorting\n");
+    print_queue(stderr, &(double_queue.leaves));
     qsort(&(double_queue.leaves), double_queue.leaves.n, sizeof(struct huffman_node), cmp);
-    printf("After sorting\n");
-    print_queue(stdout, &(double_queue.leaves));
+    fprintf(stderr, "After sorting\n");
+    print_queue(stderr, &(double_queue.leaves));
 
-    struct huffman_node *root = recursive_merge(&double_queue, stdout);
+    struct huffman_node *root = recursive_merge(&double_queue, stderr);
     struct huffman_codeword code_map[256] = {0};
     size_t reduced_size = set_codewords(&code_map, root);
     struct huffman_codeword canonical_code_map[256] = {0};
-    set_canonical_codewords(&canonical_code_map, root);
+    for(unsigned short i = 0; i < 256; i++) {
+        canonical_code_map[i].character = (unsigned char) i;
+    }
+    set_codewords_length_rec(&canonical_code_map, root, 0);
+    set_canonical_codewords(&canonical_code_map);
 
     for(unsigned short i = 0; i < 256; i++) {
         if (code_map[i].character != (unsigned char) i) {
@@ -415,21 +417,207 @@ int huffman_encode(int fd) {
         if (!code_map[i].length) {
             continue;
         }
-        printf("char ");
-        print_byte(stdout, code_map[i].character);
-        printf(": length %u, code ", code_map[i].length);
-        fprintf_hex_uint256_t(stdout, &code_map[i].code);
-        printf(" bit %d, canonical code ", __builtin_clzll(code_map[i].code.code1));
-        fprintf_hex_uint256_t(stdout, &canonical_code_map[i].code);
-        printf(" bit %d\n", __builtin_clzll(canonical_code_map[i].code.code1));
+        fprintf(stderr, "char ");
+        print_byte(stderr, code_map[i].character);
+        fprintf(stderr, ": length %u, code ", code_map[i].length);
+        fprintf_hex_uint256_t(stderr, &code_map[i].code);
+        fprintf(stderr, " bit %d, canonical code ", __builtin_clzll(code_map[i].code.code1));
+        fprintf_hex_uint256_t(stderr, &canonical_code_map[i].code);
+        fprintf(stderr, " bit %d\n", __builtin_clzll(canonical_code_map[i].code.code1));
     }
 
     size_t reduced_size_bytes = reduced_size >> 3;
     double gain = 100.0 * (double)((size_t) input_size - reduced_size_bytes) / (double)input_size;
-    printf("%zd input bytes, %zu output bits, %zu output bytes, %.2g%% reduction\n", input_size, reduced_size, reduced_size_bytes, gain);
+    fprintf(stderr, "%zd input bytes, %zu output bits, %zu output bytes, %.2g%% reduction\n", input_size, reduced_size, reduced_size_bytes, gain);
+
+    lseek(fd, 0, SEEK_SET);
+    FILE* fp = fdopen(fd, "rb");
+    encode_huffman_v1(stdout, &code_map, (size_t) input_size, fp);
+    fclose(fp);
+
     return 0;
 }
 
+static void print_encoded_stream(FILE* out, struct huffman_codeword (*code_map)[256], FILE* fd_in) {
+    int c;
+    struct uint256_t buffer = {0};
+    unsigned short buffer_pos = 0;
+    size_t total_bits = 0;
+    size_t total_bytes = 0;
+    while ((c = fgetc(fd_in)) != EOF) {
+        unsigned char ch = (unsigned char) c;
+        struct uint256_t code = (*code_map)[ch].code;
+        unsigned char length = (*code_map)[ch].length;
+        print_byte(stderr, ch);
+        fprintf(stderr, " -> (%d) ", length);
+        total_bits += length;
+        fprintf_hex_uint256_t(stderr, &code);
+        fputc('\n', stderr);
+
+        // `code` needs to be shifted left by `256 - length + buffer_pos` bits
+        // then logically OR-ed with `buffer` and `buffer_pos` incremented by `length`
+        // If `buffer_pos` goes over 256, print the whole buffer and shift it left by 256
+        while (buffer_pos >= 64 && (((unsigned short) buffer_pos) + ((unsigned short) length)) > 256) {
+            // fprintf(stderr, "Take 64 bits off the buffer\nBefore: (%d) ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            // Take 64 bits off the buffer
+            fwrite_uint64_t(out, buffer.code4);
+            total_bytes += 8;
+            lshiftn_uint256_t(&buffer, 64);
+            buffer_pos -= 64;
+            // fprintf(stderr, " / After: (%d) ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            // fprintf(stderr, "\n");
+        }
+
+        if ((buffer_pos + ((unsigned short) length)) > 256) {
+            // The buffer can't fit the entire code
+            unsigned char excess = (unsigned char) ((length-192) - (64-buffer_pos));
+            // fprintf(stderr, "Buffer can't fit entire code, excess: %d\nCode -> ", excess);
+            // Fill the buffer with as much of the code as possible
+            rshiftn_uint256_t(&code, excess);
+            // fprintf_hex_uint256_t(stderr, &code);
+            // fprintf(stderr, "\nBuffer (%d) before OR: ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            or_uint256_t(&buffer, &code);
+            // fprintf(stderr, " / After OR ");
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            fwrite_uint256_t(out, &buffer);
+            total_bytes += 32;
+            buffer = (*code_map)[ch].code;
+            lshiftn_uint256_t(&buffer, (unsigned char) (256 - excess));
+            buffer_pos = excess;
+            // fprintf(stderr, "\nNew buffer (%d): ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            // fprintf(stderr, "\n");
+
+        } else {
+            // The buffer can fit the entire code
+            // fprintf(stderr, "Add to buffer\nCode (%d)-> ", length);
+            lshiftn_uint256_t(&code, (unsigned char) (256 - buffer_pos - length));
+            // fprintf_hex_uint256_t(stderr, &code);
+            // fprintf(stderr, "\nBuffer before OR: (%d) ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            or_uint256_t(&buffer, &code);
+            buffer_pos += length;
+            // fprintf(stderr, " / After OR: (%d) ", buffer_pos);
+            // fprintf_hex_uint256_t(stderr, &buffer);
+            // fprintf(stderr, "\n");
+
+            if (buffer_pos == 256) {
+                fwrite_uint256_t(out, &buffer);
+                total_bytes += 32;
+                buffer = (struct uint256_t) {0};
+                buffer_pos = 0;
+                // fprintf(stderr, "Flush buffer\n");
+            }
+        }
+    }
+    if (buffer_pos > 0) {
+        // TODO: print the minimum number of bytes needed to represent the remaining bits in the buffer
+        fprintf(stderr, "Final buffer (%d) ", buffer_pos);
+        fprintf_hex_uint256_t(stderr, &buffer);
+        fprintf(stderr, "\n");
+        fwrite_uint256_t(out, &buffer);
+        total_bytes += 32;
+    }
+    fprintf(stderr, "Total bits written: %zu\n", total_bits);
+    fprintf(stderr, "Total bytes written: %zu\n", total_bytes);
+}
+
+static void encode_huffman_v1(FILE* out, struct huffman_codeword (*code_map)[256], size_t input_size, FILE* fd_in) {
+    fputs("HUFF", out);
+    fputc(1, out);
+    for(unsigned short i = 0; i < 256; i++) {
+        fputc((*code_map)[i].length, out);
+        fwrite_uint256_t(out, &((*code_map)[i].code));
+    }
+    for(unsigned short i = 0; i < 16; i++) {
+        fputc(0xFF, out);
+    }
+    fwrite_uint64_t(out, input_size);
+    for(unsigned short i = 0; i < 16; i++) {
+        fputc(0xFF, out);
+    }
+    print_encoded_stream(out, code_map, fd_in);
+}
+
+static void encode_huffman_v2(FILE* out, struct huffman_codeword (*code_map)[256], size_t input_size, FILE* fd_in) {
+    fputs("HUFF", out);
+    fputc(2, out);
+    for(unsigned short i = 0; i < 256; i++) {
+        fputc((*code_map)[i].length, out);
+    }
+    fwrite_uint64_t(out, input_size);
+    print_encoded_stream(out, code_map, fd_in);
+}
+
+static void read_encoded_stream(FILE* in, struct huffman_codeword (*code_map)[256]) {
+}
+
+static void decode_huffman_v1(FILE* in) {
+    struct huffman_codeword code_map[256];
+    for(unsigned short i = 0; i < 256; i++) {
+        int length = fgetc(in);
+        if (length == EOF) {
+            fprintf(stderr, "Could not read the length of the codeword n˚%d\n", i);
+        }
+        code_map[i].length = (unsigned char) length;
+        size_t n = fread_uint256_t(in, &(code_map[i].code));
+        if (!n) {
+            fprintf(stderr, "Could not read the codeword n˚%d\n", i);
+        }
+        code_map[i].character = (unsigned char) i;
+    }
+    read_encoded_stream(in, &code_map);
+}
+
+static void decode_huffman_v2(FILE* in) {
+    struct huffman_codeword code_map[256];
+    for(unsigned short i = 0; i < 256; i++) {
+        int length = fgetc(in);
+        if (length == EOF) {
+            fprintf(stderr, "Could not read the length of the codeword n˚%d\n", i);
+        }
+        code_map[i].length = (unsigned char) length;
+        code_map[i].character = (unsigned char) i;
+    }
+    set_canonical_codewords(&code_map);
+    read_encoded_stream(in, &code_map);
+}
+
+static void decode_huffman(FILE* in) {
+    unsigned char magic[4];
+    size_t n = fread(magic, sizeof(magic), 1, in);
+    if (!n) {
+        fprintf(stderr, "Could not read the four magic bytes\n");
+        return;
+    }
+    if (magic[0] != 'H' || magic[1] != 'U' || magic[2] != 'F' || magic[3] != 'F') {
+        fprintf(stderr, "Wrong magic bytes. Was expecting 'HUFF', got ");
+        print_byte(stderr, magic[0]);
+        fputc(' ', stderr);
+        print_byte(stderr, magic[1]);
+        fputc(' ', stderr);
+        print_byte(stderr, magic[2]);
+        fputc(' ', stderr);
+        print_byte(stderr, magic[3]);
+        fputc('\n', stderr);
+        return;
+    }
+    int version = fgetc(in);
+    if (version == EOF) {
+        fprintf(stderr, "Could not read the format version\n");
+        return;
+    }
+    if (version == 1) {
+        decode_huffman_v1(in);
+    } else if (version == 2) {
+        decode_huffman_v2(in);
+    } else {
+        fprintf(stderr, "Unsupported format version %d\n", version);
+    }
+}
 
 int main(int argc, char *argv[]) {
 
